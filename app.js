@@ -44,6 +44,11 @@ function ico(name, cls = "") {
   return `<svg class="icon ${cls}" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${nodes.map(([tag, attrs]) => `<${tag} ${Object.entries(attrs).filter(([key]) => key !== "key").map(([key, value]) => `${key}="${value}"`).join(" ")}></${tag}>`).join("")}</svg>`;
 }
 
+function daysPastDue(c) {
+  const d = c.age - 30;
+  return `${d} day${d === 1 ? "" : "s"}`;
+}
+
 function rupees(cents) {
   return moneyFmt.format(cents / 100).replace("-", "−");
 }
@@ -289,7 +294,7 @@ function activityChart() {
 function personLine(c, index, late = false) {
   return `<div class="person-line"><a class="person-info" href="#customer/${esc(c.id)}">${avatar(c.name, index)}
     <span><b>${esc(c.name)}</b><small>${esc(c.area)}</small></span></a>
-    <div><span class="${late ? "overdue-amount" : "money"}">${rupees(c.balance)}</span>${late ? `<span class="overdue-age">${c.age - 30} days overdue</span>` : ""}</div></div>`;
+    <div><span class="${late ? "overdue-amount" : "money"}">${rupees(c.balance)}</span>${late ? `<span class="overdue-age">${daysPastDue(c)} overdue</span>` : ""}</div></div>`;
 }
 
 function home() {
@@ -349,7 +354,7 @@ function customerRows(kind) {
   const rows = list.map((c, i) => [
     [`<a class="person-info" href="#customer/${esc(c.id)}">${avatar(c.name, i)}<b>${esc(c.name)}</b></a>`, "wide-cell"],
     [esc(c.phone), "phone"], esc(c.area), kind === "consent" ? badge("Opted in", "green") : status(c),
-    ...(kind === "overdue" ? [[esc(dayLabel(c.oldest)), "date"], badge(`${c.age - 30} days`, "red")] : []),
+    ...(kind === "overdue" ? [[esc(dayLabel(c.oldest)), "date"], badge(daysPastDue(c), "red")] : []),
     [`<span class="money ${c.balance < 0 ? "negative" : ""}">${rupees(c.balance)}</span>`, "book-balance"],
     ...(kind === "overdue" ? [button("Remind", "message-circle", "reminder", "small", c.id)] : []),
   ]);
@@ -380,7 +385,7 @@ function renderCustomers(kind) {
 function showCustomer(c) {
   if (!c) return unavailable("Customer", "customers");
   const entries = state.entries.filter(e => e.customer_id === c.id);
-  const statusText = c.overdue ? ` · Oldest unpaid credit ${dayLabel(c.oldest)} · ${c.age - 30} days overdue` : "";
+  const statusText = c.overdue ? ` · Oldest unpaid credit ${dayLabel(c.oldest)} · ${daysPastDue(c)} overdue` : "";
   return `${headline(c.name, "Customer ledger", link("Back to customers", "arrow-left", "customers"))}
     <div class="stack">
       <section class="panel panel-pad">
