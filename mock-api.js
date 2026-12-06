@@ -96,6 +96,57 @@
     if (!s || s.type !== "shop" || !db.shops[s.id]) fail(401, "Please sign in again.");
     return db.shops[s.id];
   }
+  // ---------- Supabase accounts (real emails) ----------
+  const CFG = window.KK_SUPABASE || {};
+  const SB = typeof CFG.url === "string" && /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(CFG.url) && CFG.anonKey ? { url: CFG.url.replace(/\/$/, ""), key: CFG.anonKey } : null;
+  const RECOVERY = "kk-recovery";
+  let recoveryToken = null;
+  function sbMessage(json, status) {
+    const raw = String(json?.msg || json?.error_description || json?.message || json?.error || "");
+    if (status === 429 || /rate limit/i.test(raw)) return "Too many emails were requested. Please wait a few minutes and try again.";
+    if (/already registered|already exists/i.test(raw)) return "An account with this email already exists. Sign in instead.";
+    if (/invalid login credentials/i.test(raw)) return "Email or password is incorrect.";
+    if (/email not confirmed/i.test(raw)) return "Confirm your email first: open the link we sent you, then sign in.";
+    if (/different from the old password/i.test(raw)) return "Choose a password different from your old one.";
+    if (/expired|invalid jwt|not found|bad_jwt/i.test(raw) || status === 401 || status === 403) return "This reset link has expired or was already used. Request a new one.";
+    return raw || "The account service could not be reached. Please try again.";
+  }
+  async function sb(path, { method = "POST", body, token } = {}, failStatus) {
+    let res;
+    try {
+      res = await realFetch(`${SB.url}${path}`, { method, headers: { apikey: SB.key, Authorization: `Bearer ${token || SB.key}`, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+    } catch { fail(503, "The account service could not be reached. Check your internet connection and try again."); }
+    let json = {};
+    try { json = await res.json(); } catch { json = {}; }
+    if (!res.ok) fail(failStatus || (res.status === 429 ? 429 : res.status >= 500 ? 503 : 422), sbMessage(json, res.status));
+    return json;
+  }
+  function openAccountShop(db, user, { name, owner }) {
+    const id = `sb-${user.id}`;
+    const meta = user.user_metadata || {};
+    if (!db.shops[id]) {
+      db.shops[id] = { id, demo: 0, name: name || meta.shop || "My Shop", owner: owner || meta.owner || (user.email || "Owner").split("@")[0],
+        customers: [], entries: [], suppliers: [], supplier_entries: [], seq: 1000, requests: {} };
+    }
+    db.session = { type: "shop", id };
+  }
+  // A password-reset email link lands here as #access_token=...&type=recovery (or #error=...).
+  (() => {
+    const h = location.hash.slice(1);
+    if (!/(^|&)(type=recovery|error=)/.test(h)) return;
+    const q = new URLSearchParams(h);
+    if (q.get("type") === "recovery" && q.get("access_token")) {
+      recoveryToken = q.get("access_token");
+      try { sessionStorage.setItem(RECOVERY, recoveryToken); sessionStorage.removeItem("kk-recovery-error"); } catch { /* memory only */ }
+    } else {
+      try { sessionStorage.setItem("kk-recovery-error", q.get("error_description") || "This reset link has expired or was already used."); } catch { /* ignore */ }
+    }
+    const db = load();
+    db.session = null;
+    save();
+    history.replaceState(null, "", `${location.pathname}${location.search}#reset-password`);
+  })();
+
   const nextSeq = shop => (shop.seq = (shop.seq || 1000) + 1);
 
   function customerView(shop, c, today) {
@@ -216,6 +267,14 @@
       if (!owner) fail(422, "Your name is required.");
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(422, "Enter a valid email address.");
       if (password.length < 10) fail(422, "Use at least 10 characters for your password.");
+      if (SB) {
+        const res = await sb("/auth/v1/signup", { body: { email, password, data: { shop: name, owner } } });
+        const user = res.user || res;
+        if (!res.access_token) fail(409, "Check your email to confirm your account, then sign in.");
+        openAccountShop(db, user, { name, owner });
+        save();
+        return { ok: true };
+      }
       if (db.users[email]) fail(409, "An account with this email already exists. Sign in instead.");
       const salt = shortId();
       const shop = { id: shortId().toLowerCase(), demo: 0, name, owner, customers: [], entries: [], suppliers: [], supplier_entries: [], seq: 1000, requests: {} };
@@ -227,10 +286,37 @@
     }
     if (path === "/api/login" && method === "POST") {
       const email = str(body.email).toLowerCase(), password = String(body.password || "");
+      if (SB) {
+        const res = await sb("/auth/v1/token?grant_type=password", { body: { email, password } }, 401);
+        openAccountShop(db, res.user, {});
+        save();
+        return { ok: true };
+      }
       const user = db.users[email];
       if (!user || user.hash !== await sha(user.salt + password) || !db.shops[user.shop]) fail(401, "Email or password is incorrect.");
       db.session = { type: "shop", id: user.shop };
       save();
+      return { ok: true };
+    }
+    if (path === "/api/forgot" && method === "POST") {
+      const email = str(body.email).toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(422, "Enter a valid email address.");
+      if (!SB) fail(503, "Password reset by email isn’t set up for this app yet.");
+      const back = `${location.origin}${location.pathname}`;
+      await sb(`/auth/v1/recover?redirect_to=${encodeURIComponent(back)}`, { body: { email } });
+      return { ok: true, message: `If a shop account exists for ${email}, we’ve emailed a link to reset the password. Check your inbox and spam folder. The link works once.` };
+    }
+    if (path === "/api/reset" && method === "POST") {
+      const password = String(body.password || ""), confirm = String(body.confirm ?? password);
+      if (password.length < 10) fail(422, "Use at least 10 characters for your password.");
+      if (password !== confirm) fail(422, "The two passwords don’t match.");
+      let token = null;
+      try { token = sessionStorage.getItem(RECOVERY); } catch { token = recoveryToken; }
+      token = token || recoveryToken;
+      if (!SB || !token) fail(400, "This reset link has expired or was already used. Request a new one.");
+      await sb("/auth/v1/user", { method: "PUT", token, body: { password } });
+      try { sessionStorage.removeItem(RECOVERY); } catch { /* ignore */ }
+      recoveryToken = null;
       return { ok: true };
     }
     if (path === "/api/logout" && method === "POST") {
