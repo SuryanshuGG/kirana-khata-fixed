@@ -4,8 +4,19 @@ Every bug has a failing automated test that reproduces it, written before the fi
 
 | Bug | Severity | Story | Summary | Status |
 |---|---|---|---|---|
+| BUG-1 | High | US15 (also US01) | Opted in / Opted out cannot be saved | Open |
 | BUG-2 | Medium | US10 | Monthly statement wider than a phone screen | Open |
 | BUG-3 | Low | US09 | "1 days overdue" wording | Open |
+
+## BUG-1: Opted in / Opted out cannot be saved
+
+Setting a customer's Offer consent to Opted in or Opted out fails with "The ledger is temporarily unavailable. Please try again." (server error 500). Adding a new customer with consent chosen fails the same way. Only "Unrecorded" saves, so the offers list can never change.
+
+- **Steps:** Open a customer → Edit customer → Offer consent: Opted in → Save changes.
+- **Expected:** Saved; customer appears on Offer consent list
+- **Actual (live app, 6 Dec 2026):** Error 500 "The ledger is temporarily unavailable."
+- **Test:** `tests/test_us15_offers.py (3 tests)`
+- **Fix:** Pending.
 
 ## BUG-2: Monthly statement wider than a phone screen
 
