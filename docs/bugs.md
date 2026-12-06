@@ -5,7 +5,7 @@ Every bug has a failing automated test that reproduces it, written before the fi
 | Bug | Severity | Story | Summary | Status |
 |---|---|---|---|---|
 | BUG-1 | High | US15 (also US01) | Opted in / Opted out cannot be saved | Fixed |
-| BUG-2 | Medium | US10 | Monthly statement wider than a phone screen | Open |
+| BUG-2 | Medium | US10 | Monthly statement wider than a phone screen | Fixed |
 | BUG-3 | Low | US09 | "1 days overdue" wording | Open |
 
 ## BUG-1: Opted in / Opted out cannot be saved
@@ -26,7 +26,7 @@ On a 375 px phone the Monthly statement page is 510 px wide: the month field, fi
 - **Expected:** Page fits the screen (375 px)
 - **Actual (live app, 6 Dec 2026):** Page is 510 px wide
 - **Test:** `tests/test_us10_statement.py::test_statement_fits_phone_screen`
-- **Fix:** Pending.
+- **Fix:** Three CSS rules at the end of `styles.css`: the `.stack` grid column may shrink (`minmax(0, 1fr)`, `min-width: 0`), and on phones the filters use one column.
 
 ## BUG-3: "1 days overdue" wording
 
