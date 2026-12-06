@@ -1,6 +1,8 @@
 // Kirana Khata — in-browser stand-in for the /api server, used by the fixed preview.
 // It answers the same /api routes the real app calls, with the same rules and
 // messages observed on the live app (6 Dec 2026), and keeps data in this browser.
+// Bug 1 fix: offer consent (true / false / null) is stored as 1 / 0 / null, so
+// Opted in and Opted out save correctly.
 (() => {
   "use strict";
   const KEY = "kk-preview-v1";
@@ -164,9 +166,7 @@
     const credit_limit = limitText === "" ? null : parseAmount(limitText);
     const consent = body.offer_consent;
     if (!(consent === null || consent === undefined || consent === true || consent === false)) fail(422, "Choose a valid offer consent status.");
-    // Reproduces the live app (BUG-1): true/false pass validation, then the save fails with a server error.
-    if (consent === true || consent === false) throw new Error("offer_consent value was not converted for storage");
-    const offer_consent = null;
+    const offer_consent = consent === true ? 1 : consent === false ? 0 : null; // Bug 1 fix
     if (shop.customers.some(c => c.phone === phone && c.id !== existingId)) fail(409, "A customer with this phone number already exists.");
     return { name, area, phone, credit_limit, offer_consent };
   }
@@ -394,7 +394,7 @@
       return new Response(JSON.stringify(result), { status: 200, headers: { "Content-Type": "application/json" } });
     } catch (error) {
       const status = error instanceof ApiError ? error.status : 500;
-      const payload = { error: error instanceof ApiError ? error.message : "The ledger is temporarily unavailable. Please try again.", ...(error.extra || {}) };
+      const payload = { error: error instanceof ApiError ? error.message : "Something went wrong in the preview.", ...(error.extra || {}) };
       if (!(error instanceof ApiError)) console.error(error);
       return new Response(JSON.stringify(payload), { status, headers: { "Content-Type": "application/json" } });
     }
