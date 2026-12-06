@@ -4,7 +4,18 @@ Every bug has a failing automated test that reproduces it, written before the fi
 
 | Bug | Severity | Story | Summary | Status |
 |---|---|---|---|---|
+| BUG-2 | Medium | US10 | Monthly statement wider than a phone screen | Open |
 | BUG-3 | Low | US09 | "1 days overdue" wording | Open |
+
+## BUG-2: Monthly statement wider than a phone screen
+
+On a 375 px phone the Monthly statement page is 510 px wide: the month field, figures and table run off the right edge.
+
+- **Steps:** Open on a phone → Reports → Monthly statement.
+- **Expected:** Page fits the screen (375 px)
+- **Actual (live app, 6 Dec 2026):** Page is 510 px wide
+- **Test:** `tests/test_us10_statement.py::test_statement_fits_phone_screen`
+- **Fix:** Pending.
 
 ## BUG-3: "1 days overdue" wording
 
