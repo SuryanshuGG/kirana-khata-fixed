@@ -33,13 +33,22 @@ This repository rebuilds the Kirana Khata group's app (live original: https://ki
 | US14 Supplier purchases and payables | Pass |
 | US15 Offers list, opt-outs removed | Pass (after BUG-1 fix) |
 
-There are **53 automated tests, all passing**: see `docs/test-report.md`. The bugs are described in `docs/bugs.md`.
+There are **61 automated tests, all passing** (53 story tests plus 8 for accounts and Forgot password): see `docs/test-report.md`. The bugs are described in `docs/bugs.md`.
 
 | Bug | Severity | Fix |
 |---|---|---|
 | BUG-1 Opted in / Opted out could not be saved (server error) | High | Consent stored as 1/0/null (PR #1) |
 | BUG-2 Monthly statement 510 px wide on a 375 px phone | Medium | CSS so the page fits (PR #2) |
 | BUG-3 "1 days overdue" | Low | `daysPastDue()` wording (PR #3) |
+
+## Shop accounts and Forgot password (email)
+
+- **Sign in** has a **Forgot password?** link. Enter your email and a reset link is emailed to you. The link opens **Set a new password**, then you sign in with the new password.
+- Accounts and emails are handled by **Supabase Auth**, which sends the reset email. The app talks to Supabase's auth API directly from the browser; there is no extra server.
+- Set-up: put the project's URL and publishable (anon) key in `config.js`. In Supabase, set **Authentication → URL Configuration** Site URL and Redirect URL to the GitHub Pages address. Never put the service_role / secret key in this repo.
+- Until `config.js` is filled in, accounts stay in the browser and Forgot password says email isn't set up yet.
+- The ledger itself (customers, entries) is still kept in the browser of the device you use. The demo shop needs no account.
+- Tests: `tests/test_auth_forgot.py` (8 tests, using a stand-in for Supabase, so no real email is sent).
 
 ## Run it on your computer
 

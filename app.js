@@ -177,6 +177,7 @@ function auth() {
         ${register ? `${field("Shop name", "name", { required: true, max: 100, autocomplete: "organization" })}${field("Your name", "owner", { required: true, max: 100, autocomplete: "name" })}` : ""}
         ${field("Email", "email", { type: "email", required: true, max: 160, autocomplete: "username" })}
         ${field("Password", "password", { type: "password", required: true, max: 160, min: register ? 10 : null, autocomplete: register ? "new-password" : "current-password", help: register ? "Use at least 10 characters." : "" })}
+        ${register ? "" : '<p class="auth-forgot"><a class="text-link" href="#forgot-password">Forgot password?</a></p>'}
         <div class="form-error" role="alert" hidden></div>
         <button class="btn primary" type="submit">${register ? "Create shop" : "Sign in"}</button>
       </form>
@@ -189,6 +190,55 @@ function auth() {
       <p class="auth-foot meta">Try the ledger with built-in sample data or upload a fictional dataset. This fixed preview keeps all data in your browser.</p>
     </div></main>
   </div>`;
+}
+
+function authPage(title, intro, body) {
+  app.setAttribute("aria-busy", "false");
+  document.title = `${title} · Kirana Khata`;
+  app.innerHTML = `<div class="auth">
+    <section class="auth-intro">
+      ${brand("shopkeeper-login")}
+      <h1>Har Udhaar Ka Hisaab,<br>Ab Digital.</h1>
+      <p>Keep customer credit, payments and supplier balances in one ledger for your kirana shop.</p>
+    </section>
+    <main class="auth-main" id="main-content" tabindex="-1"><div class="auth-box">
+      <h2>${esc(title)}</h2>
+      <p>${esc(intro)}</p>
+      ${body}
+      <p class="auth-foot"><a class="text-link" href="#shopkeeper-login">${ico("arrow-left")}Back to sign in</a></p>
+    </div></main>
+  </div>`;
+  app.querySelector("main input")?.focus();
+}
+
+function forgotPassword() {
+  authPage("Forgot password", "Enter the email you signed up with. We’ll email you a link to set a new password.",
+    `<form data-form="forgot" class="stack">
+      ${field("Email", "email", { type: "email", required: true, max: 160, autocomplete: "username" })}
+      <div class="form-error" role="alert" hidden></div>
+      <button class="btn primary" type="submit">Email me a reset link</button>
+    </form>`);
+}
+
+function resetPassword() {
+  let problem = "";
+  let ready = false;
+  try {
+    problem = sessionStorage.getItem("kk-recovery-error") || "";
+    ready = Boolean(sessionStorage.getItem("kk-recovery"));
+  } catch { ready = true; }
+  if (problem || !ready) {
+    authPage("Reset link not valid", problem || "Open the link from your password reset email, or request a new one.",
+      `<a class="btn primary" href="#forgot-password">Request a new link</a>`);
+    return;
+  }
+  authPage("Set a new password", "Choose a new password for your shop account.",
+    `<form data-form="new-password" class="stack">
+      ${field("New password", "password", { type: "password", required: true, max: 160, min: 10, autocomplete: "new-password", help: "Use at least 10 characters." })}
+      ${field("Confirm new password", "confirm", { type: "password", required: true, max: 160, min: 10, autocomplete: "new-password" })}
+      <div class="form-error" role="alert" hidden></div>
+      <button class="btn primary" type="submit">Save new password</button>
+    </form>`);
 }
 
 function field(label, name, { value = "", type = "text", required = false, max, min, placeholder = "", hint = "", inputmode, autocomplete, help = "", wide = false } = {}) {
@@ -826,7 +876,10 @@ function updateCustomers(kind) {
 
 function render() {
   if (!state) {
-    if (!portal.route(location.hash.slice(1))) auth();
+    const hash = location.hash.slice(1);
+    if (hash === "forgot-password") return forgotPassword();
+    if (hash === "reset-password") return resetPassword();
+    if (!portal.route(hash)) auth();
     return;
   }
   const route = location.hash.slice(1) || "home";
@@ -886,6 +939,18 @@ const saveActions = {
     modal.close();
     await enterShop();
     toast("Demo dataset loaded.");
+  },
+  async forgot(form, data) {
+    const result = await api("/api/forgot", "POST", data);
+    form.outerHTML = `<div class="notice" role="status">${esc(result.message)}</div>`;
+  },
+  async "new-password"(form, data) {
+    await api("/api/reset", "POST", data);
+    try { sessionStorage.removeItem("kk-recovery-error"); } catch { /* ignore */ }
+    authMode = "login";
+    history.replaceState(null, "", "#shopkeeper-login");
+    auth();
+    toast("Password updated. Sign in with your new password.");
   },
   async auth(form, data) {
     await api(authMode === "register" ? "/api/register" : "/api/login", "POST", data);
